@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>友人の子供メモ</title>
+    <title>友人の子供 記憶くん</title>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -25,9 +25,9 @@
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState } = React;
+        const { useState, useEffect, useRef } = React;
 
-        // --- アイコンコンポーネント (Lucide Icons SVGを直接定義してエラーを回避) ---
+        // --- アイコンコンポーネント ---
         const Icon = ({ children, size = 24, className = "", ...props }) => (
             <svg 
                 xmlns="http://www.w3.org/2000/svg" 
@@ -127,9 +127,24 @@
             </Icon>
         );
 
-        // --- 以下、Reactアプリケーションのコード (ロジックは変更なし) ---
+        const Download = (props) => (
+            <Icon {...props}>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+            </Icon>
+        );
 
-        // 性別ごとのスタイル定義
+        const Upload = (props) => (
+            <Icon {...props}>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+            </Icon>
+        );
+
+        // --- Reactアプリケーション ---
+
         const getGenderStyles = (gender) => {
           switch (gender) {
             case 'boy':
@@ -141,7 +156,6 @@
           }
         };
 
-        // 子供1人分の表示と年齢計算ロジック
         const ChildRow = ({ child, onDelete }) => {
           const currentYear = new Date().getFullYear();
           const age = currentYear - child.birthYear;
@@ -185,12 +199,11 @@
           );
         };
 
-        // 家族カードコンポーネント（親＋子供たち）
         const FamilyCard = ({ family, onAddChild, onDeleteFamily, onDeleteChild }) => {
           const [isAdding, setIsAdding] = useState(false);
           const [newChildName, setNewChildName] = useState('');
           const [newChildYear, setNewChildYear] = useState('');
-          const [newChildGender, setNewChildGender] = useState('unknown'); // デフォルトは未選択
+          const [newChildGender, setNewChildGender] = useState('unknown');
 
           const handleAddSubmit = (e) => {
             e.preventDefault();
@@ -210,7 +223,6 @@
 
           return (
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
-              {/* 親ヘッダー */}
               <div className="bg-slate-50 p-4 border-b border-slate-100 flex justify-between items-center">
                 <div className="flex items-center gap-2">
                   <div className="bg-indigo-100 p-2 rounded-full text-indigo-600">
@@ -230,7 +242,6 @@
                 </button>
               </div>
 
-              {/* 子供リスト */}
               <div className="p-4">
                 <div className="space-y-1">
                   {family.children.length > 0 ? (
@@ -246,7 +257,6 @@
                   )}
                 </div>
 
-                {/* 既存リストへの子供追加フォーム */}
                 <div className="mt-4 pt-3 border-t border-dashed border-slate-200">
                   {isAdding ? (
                     <form onSubmit={handleAddSubmit} className="bg-indigo-50 p-3 rounded-lg animate-in fade-in slide-in-from-top-2 duration-200">
@@ -308,8 +318,9 @@
         };
 
         const App = () => {
-          // 状態管理: 家族リスト
-          const [families, setFamilies] = useState([
+          const fileInputRef = useRef(null);
+          
+          const sampleData = [
             { 
               id: 1, 
               parentName: '佐藤 健太', 
@@ -318,16 +329,67 @@
                 { id: 102, name: '日葵 (ひまり)', birthYear: 2024, gender: 'girl' }
               ] 
             },
-            { 
-              id: 2, 
-              parentName: '鈴木 美咲', 
-              children: [
-                { id: 201, name: '結菜 (ゆいな)', birthYear: 2022, gender: 'girl' }
-              ] 
-            },
-          ]);
+          ];
 
-          // 新規家族登録用フォームの状態
+          const [families, setFamilies] = useState(() => {
+            const savedData = localStorage.getItem('friends_kids_app_data');
+            if (savedData) {
+              try {
+                return JSON.parse(savedData);
+              } catch (e) {
+                return sampleData;
+              }
+            }
+            return sampleData;
+          });
+
+          useEffect(() => {
+            localStorage.setItem('friends_kids_app_data', JSON.stringify(families));
+          }, [families]);
+
+          // --- データエクスポート機能 ---
+          const handleExportData = () => {
+            const dataStr = JSON.stringify(families, null, 2);
+            const blob = new Blob([dataStr], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `kids_memo_backup_${new Date().toISOString().slice(0,10)}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+          };
+
+          // --- データインポート機能 ---
+          const handleImportClick = () => {
+            fileInputRef.current.click();
+          };
+
+          const handleFileChange = (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              try {
+                const importedData = JSON.parse(e.target.result);
+                if (Array.isArray(importedData)) {
+                  if(window.confirm('現在のデータを上書きして、ファイルを読み込みますか？')) {
+                    setFamilies(importedData);
+                    alert('データを読み込みました！');
+                  }
+                } else {
+                  alert('データの形式が正しくありません。');
+                }
+              } catch (error) {
+                alert('ファイルの読み込みに失敗しました。');
+              }
+              // ファイル入力をリセット（同じファイルを再度選べるように）
+              event.target.value = '';
+            };
+            reader.readAsText(file);
+          };
+
           const [formData, setFormData] = useState({
             parentName: '',
             childName: '',
@@ -342,7 +404,6 @@
             setFormData((prev) => ({ ...prev, [name]: value }));
           };
 
-          // 新規家族追加（親＋最初の子）
           const handleAddFamily = (e) => {
             e.preventDefault();
             if (!formData.parentName) return;
@@ -353,7 +414,6 @@
               children: []
             };
 
-            // 子供情報が入力されていれば追加
             if (formData.childName && formData.birthYear) {
               newFamily.children.push({
                 id: Date.now() + 1,
@@ -364,11 +424,9 @@
             }
 
             setFamilies([newFamily, ...families]);
-            
             setFormData({ parentName: '', childName: '', birthYear: '', gender: 'unknown' });
           };
 
-          // 既存の家族に子供を追加
           const handleAddChildToFamily = (familyId, childData) => {
             setFamilies(families.map(family => {
               if (family.id === familyId) {
@@ -389,14 +447,12 @@
             }));
           };
 
-          // 家族ごと削除
           const handleDeleteFamily = (familyId) => {
             if (window.confirm('この家族のデータをすべて削除しますか？')) {
               setFamilies(families.filter(f => f.id !== familyId));
             }
           };
 
-          // 特定の子供だけ削除
           const handleDeleteChild = (familyId, childId) => {
             setFamilies(families.map(family => {
               if (family.id === familyId) {
@@ -410,10 +466,9 @@
           };
 
           return (
-            <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-8 font-sans">
+            <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-8 font-sans pb-20">
               <div className="max-w-3xl mx-auto space-y-8">
                 
-                {/* ヘッダー */}
                 <header className="text-center space-y-2">
                   <div className="flex items-center justify-center gap-2 text-indigo-600">
                     <Users size={32} />
@@ -424,7 +479,6 @@
                   </p>
                 </header>
 
-                {/* 新規登録フォーム */}
                 <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                   <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                     <Plus className="text-indigo-500" size={20} />
@@ -432,7 +486,6 @@
                   </h2>
                   <form onSubmit={handleAddFamily} className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                      {/* 親の名前入力 */}
                       <div className="md:col-span-12 space-y-1">
                         <label className="text-sm font-medium text-slate-600 flex items-center gap-1">
                           <User size={14} /> 親の名前
@@ -448,7 +501,6 @@
                         />
                       </div>
 
-                      {/* 子供の名前入力 */}
                       <div className="md:col-span-5 space-y-1">
                         <label className="text-sm font-medium text-slate-600 flex items-center gap-1">
                           <Baby size={14} /> 子供の名前 (任意)
@@ -463,7 +515,6 @@
                         />
                       </div>
 
-                      {/* 生まれた年入力 */}
                       <div className="md:col-span-3 space-y-1">
                         <label className="text-sm font-medium text-slate-600 flex items-center gap-1">
                           <Calendar size={14} /> 年 (任意)
@@ -480,7 +531,6 @@
                         />
                       </div>
                       
-                      {/* 性別選択 */}
                       <div className="md:col-span-4 space-y-1">
                         <label className="text-sm font-medium text-slate-600 flex items-center gap-1">
                            性別 (任意)
@@ -509,7 +559,6 @@
                   </form>
                 </section>
 
-                {/* 登録リストエリア */}
                 <section className="space-y-4">
                   <div className="flex items-center justify-between px-2">
                     <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -519,6 +568,24 @@
                         {families.length}家族
                       </span>
                     </h2>
+                    
+                    {/* データ管理ボタン（PC表示） */}
+                    <div className="hidden md:flex gap-2">
+                       <button 
+                         onClick={handleExportData}
+                         className="flex items-center gap-1 text-xs text-slate-500 hover:text-indigo-600 border border-slate-200 px-2 py-1 rounded bg-white"
+                         title="データを保存"
+                       >
+                         <Download size={14} /> 保存
+                       </button>
+                       <button 
+                         onClick={handleImportClick}
+                         className="flex items-center gap-1 text-xs text-slate-500 hover:text-indigo-600 border border-slate-200 px-2 py-1 rounded bg-white"
+                         title="データを読み込み"
+                       >
+                         <Upload size={14} /> 読込
+                       </button>
+                    </div>
                   </div>
 
                   {families.length === 0 ? (
@@ -539,12 +606,38 @@
                     </div>
                   )}
                 </section>
+
+                {/* データ管理ボタン（SP用フッター） */}
+                <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-3 flex justify-around items-center shadow-lg">
+                   <span className="text-xs text-slate-400 font-bold mr-2">データ管理:</span>
+                   <button 
+                     onClick={handleExportData}
+                     className="flex items-center gap-2 text-sm text-slate-600 hover:text-indigo-600 bg-slate-50 px-4 py-2 rounded-full"
+                   >
+                     <Download size={16} /> ファイルに保存
+                   </button>
+                   <button 
+                     onClick={handleImportClick}
+                     className="flex items-center gap-2 text-sm text-slate-600 hover:text-indigo-600 bg-slate-50 px-4 py-2 rounded-full"
+                   >
+                     <Upload size={16} /> 読み込み
+                   </button>
+                </div>
+                
+                {/* 隠しファイル入力 */}
+                <input 
+                  type="file" 
+                  ref={fileInputRef}
+                  onChange={handleFileChange}
+                  accept=".json"
+                  className="hidden" 
+                />
+
               </div>
             </div>
           );
         };
 
-        // アプリケーションの描画
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(<App />);
     </script>
